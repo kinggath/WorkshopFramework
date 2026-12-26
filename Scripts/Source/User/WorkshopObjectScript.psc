@@ -1140,3 +1140,7 @@ String Function GetVendorID()
 	
 	return sVendorID
 EndFunction
+
+Int Function GetWSFWReplacementStatus()
+	return 1
+EndFunction

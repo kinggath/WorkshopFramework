@@ -545,3 +545,7 @@ endFunction
 function TestKill()
 	KillEssential()
 endFunction
+
+Int Function GetWSFWReplacementStatus()
+	return 1
+EndFunction

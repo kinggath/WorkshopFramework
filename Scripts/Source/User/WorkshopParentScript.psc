@@ -1231,7 +1231,7 @@ Event OnStageSet(int auiStageID, int auiItemID)
 		; initialize workshop arrays
 		WorkshopLocations = new Location[WorkshopsCollection.GetCount()]
 		Workshops = new WorkshopScript[WorkshopsCollection.GetCount()]
-		WorkshopRatingValues = new ActorValue[WorkshopRatings.Length]
+		
 
 		int index = 0
 		int crimeFactionIndex = 0
@@ -1264,6 +1264,8 @@ Event OnStageSet(int auiStageID, int auiItemID)
 		
 		index = 0
 		int resourceAVCount = 0
+		WorkshopRatingValues = new ActorValue[WorkshopRatings.Length]
+		
 		while(index < WorkshopRatings.Length)
 			; add keyword to array
 			WorkshopRatingValues[index] = WorkshopRatings[index].resourceValue
@@ -1476,24 +1478,28 @@ bool function ReinitializeLocationsPUBLIC(WorkshopScript[] newWorkshops, Form in
 			; NOTE: this basically replicates code in OnStageSet, but safer to duplicate it here than change that to a function call
 			; START:
 			if(IsWorkshopValid(workshopRef) && ! workshopRef.HasKeyword(GetVatsCCNoCloseUpsKeyword())) ; WSFW 2.3.6 - Confirm this is set up correctly; WSFW 2.3.16 - Added keyword to prevent registration as a standard settlement
-				; add workshop to array
-				Workshops.Add(workshopRef)
-				int newIndex = Workshops.Length-1
-				; initialize workshopID on this workshop to the index
-				workshopRef.InitWorkshopID(newIndex)
-				; initialize location
-				WorkshopLocations.Add(workshopRef.GetCurrentLocation())
-				workshopRef.myLocation = WorkshopLocations[newIndex]
-				; initialize happiness to 50 for safety
-				workshopRef.SetValue(WorkshopRatings[WorkshopRatingHappiness].resourceValue, startingHappiness)
-				; register for location cleared events
-				RegisterForRemoteEvent(WorkshopLocations[newIndex], "OnLocationCleared")
+				if(Workshops.Length >= 128)
+					WorkshopFramework:Library:UtilityFunctions.ModTrace("WARNING: Unable to register settlement with workshop reference ID " + Workshops[i] + ", because the workshop array is at max capacity. You either have too many settlements installed, or have uninstalled mods that had settlements added causing gaps in the array.")
+				else				
+					; add workshop to array
+					Workshops.Add(workshopRef)
+					int newIndex = Workshops.Length-1
+					; initialize workshopID on this workshop to the index
+					workshopRef.InitWorkshopID(newIndex)
+					; initialize location
+					WorkshopLocations.Add(workshopRef.GetCurrentLocation())
+					workshopRef.myLocation = WorkshopLocations[newIndex]
+					; initialize happiness to 50 for safety
+					workshopRef.SetValue(WorkshopRatings[WorkshopRatingHappiness].resourceValue, startingHappiness)
+					; register for location cleared events
+					RegisterForRemoteEvent(WorkshopLocations[newIndex], "OnLocationCleared")
 
-				; NOTE: ownership/crime faction must be set on new workshops manually
+					; NOTE: ownership/crime faction must be set on new workshops manually
 
-				debug.trace(" OnInit: location " + newIndex + "=" + WorkshopLocations[newIndex])
-				; register for daily update
-				Workshops[newIndex].RegisterForCustomEvent(self, "WorkshopDailyUpdate")
+					debug.trace(" OnInit: location " + newIndex + "=" + WorkshopLocations[newIndex])
+					; register for daily update
+					Workshops[newIndex].RegisterForCustomEvent(self, "WorkshopDailyUpdate")
+				endif
 			endif
 			; END
 		endif
@@ -5550,4 +5556,8 @@ EndFunction
 
 WorkshopFramework:F4SEManager Function GetF4SEManager()
 	return Game.GetFormFromFile(0x0000269C, "WorkshopFramework.esm") as WorkshopFramework:F4SEManager
+EndFunction
+
+Int Function GetWSFWReplacementStatus()
+	return 1
 EndFunction

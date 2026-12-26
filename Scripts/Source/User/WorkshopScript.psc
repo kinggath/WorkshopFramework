@@ -1068,6 +1068,7 @@ Int Property iMaxBonusAttractChancePopulation
 EndProperty		
 
 Int Property iOverrideTotalMaxNPCs = -1 Auto Hidden
+Int Property iIgnoredBedCount = 0 Auto Hidden ; WSFW 2.6.2 - Lets other mods flag beds in the Beds rating that shouldn't count toward the bed cap, such as old building beds waiting on the player to return so they can be cleaned up
 Bool Property bUseGlobaliBaseMaxNPCs = true Auto Hidden
 Int WSFW_iBaseMaxNPCs = 10 ; base total NPCs that can be at a player's town - this is used in GetMaxWorkshopNPCs formula
 Int Property iBaseMaxNPCs
@@ -2073,7 +2074,11 @@ int function GetMaxWorkshopNPCs()
 	endif
 	
 	if(WSFW_Setting_CapMaxNPCsByBedCount.GetValue() == 1)
-		Int iBedCount = GetBaseValue(Beds) as Int
+		Int iBedCount = GetBaseValue(Beds) as Int - iIgnoredBedCount
+		if(iBedCount < 0)
+			iBedCount = 0
+		endif
+
 		if(iMaxNPCs > iBedCount)
 			iMaxNPCs = iBedCount
 		endif
@@ -2239,7 +2244,13 @@ Function WSFW_DailyUpdate_AdjustResourceValues(WorkshopDataScript:WorkshopRating
 	Float fProductivity = GetProductivityMultiplier(ratings)
 	Int iAvailableBeds = GetBaseValue(Beds) as int
 	Int iSheltedBeds = GetValue(Beds) as int
-	
+
+	; 2.6.2 - Leave out any beds another mod has flagged as not really available
+	if(iIgnoredBedCount > 0)
+		iAvailableBeds = Math.Max(0, iAvailableBeds - iIgnoredBedCount) as Int
+		iSheltedBeds = Math.Max(0, iSheltedBeds - iIgnoredBedCount) as Int
+	endif
+
 	; 1.0.5 - Added option to turn off the shelter mechanic as it's very buggy
 	if(WSFW_Setting_ShelterMechanic.GetValue() == 0.0)
 		iSheltedBeds = iAvailableBeds
@@ -3935,3 +3946,7 @@ Function DumpVariables()
 	ModTrace("[WSFW Var Dump]: " + WorkshopLinkContainer )
 	ModTrace("[WSFW Var Dump]: " + FarmDiscountFaction )
 endFunction
+
+Int Function GetWSFWReplacementStatus()
+	return 1
+EndFunction

@@ -890,8 +890,8 @@ Function SetupAssault()
 	WorkshopScript kWorkshopRef = None
 	int iWorkshopID = -1
 	if(WorkshopAlias != None)
-		WorkshopAlias.GetRef() as WorkshopScript
-		
+		kWorkshopRef = WorkshopAlias.GetRef() as WorkshopScript ; 2.6.2 - This was never being stored, so permanent settlers were never added as defenders
+
 		if(kWorkshopRef != None)
 			iWorkshopID = kWorkshopRef.GetWorkshopID()
 		endif
@@ -907,6 +907,7 @@ Function SetupAssault()
 		while(i < PermanentActorAliases.GetCount())
 			Actor thisActor = PermanentActorAliases.GetAt(i) as Actor
 			if(thisActor != None && GetWorkshopID(thisActor) == iWorkshopID)
+				RememberDefenderWorkshopNPCFaction(thisActor)
 				PermanentSettlers.Add(thisActor)
 			endif
 			
@@ -918,11 +919,14 @@ Function SetupAssault()
 			DefenderFactionAlias.AddArray(PermanentSettlers as ObjectReference[])
 		endif
 		
+		RememberDefenderWorkshopNPCFactionForCollection(Settlers)
 		Defenders.AddRefCollection(Settlers)
 		ClearCaravanNPCsFromDefenders() ; 1.1.3
 		DefenderFactionAlias.AddRefCollection(Settlers)
+		RememberDefenderWorkshopNPCFactionForCollection(NonSpeakingSettlers)
 		Defenders.AddRefCollection(NonSpeakingSettlers)
 		DefenderFactionAlias.AddRefCollection(NonSpeakingSettlers)
+		RememberDefenderWorkshopNPCFactionForCollection(Synths)
 		Defenders.AddRefCollection(Synths)
 		DefenderFactionAlias.AddRefCollection(Synths)
 		
@@ -931,6 +935,7 @@ Function SetupAssault()
 		if(kLeaderRef && kLeaderRef.IsInFaction(WorkshopNPCFaction) && ! kLeaderRef.IsInFaction(CaptiveFaction)) ; 1.1.3
 			if( ! kLeaderRef.IsInFaction(WorkshopCaravanFaction)) ; 1.1.3
 				; Since the caravan driver might be away, we don't want the player to have to count on them being their in order to finish the raid
+				RememberDefenderWorkshopNPCFaction(kLeaderRef)
 				Defenders.AddRef(kLeaderRef)
 			endif
 		
@@ -962,6 +967,7 @@ Function SetupAssault()
 	
 	; Add robots to aliases
 	if(bRobotsAreDefenders && Robots != None)
+		RememberDefenderWorkshopNPCFactionForCollection(Robots)
 		Defenders.AddRefCollection(Robots)
 		DefenderFactionAlias.AddRefCollection(Robots)
 		
@@ -971,6 +977,7 @@ Function SetupAssault()
 	endif
 	
 	if(OtherDefenders)
+		RememberDefenderWorkshopNPCFactionForCollection(OtherDefenders)
 		Defenders.AddRefCollection(OtherDefenders)
 		DefenderFactionAlias.AddRefCollection(OtherDefenders)
 		
@@ -1266,6 +1273,7 @@ EndFunction
 
 
 Function SetupDefender(Actor akDefender, Bool abIsReinforcement = false)
+	RememberDefenderWorkshopNPCFaction(akDefender)
 	Defenders.AddRef(akDefender)
 	DefenderFactionAlias.AddRef(akDefender)
 	
@@ -1334,6 +1342,7 @@ Function ClearCaravanNPCsFromDefenders()
 		
 		if(thisActor != None && thisActor.IsInFaction(WorkshopCaravanFaction))
 			Defenders.RemoveRef(thisActor)
+			RestoreDefenderWorkshopNPCFaction(thisActor)
 		endif
 		
 		i -= 1
@@ -1367,6 +1376,43 @@ Function StartAssault()
 	else
 		_TraceAssaultPreparation("WSFW assault start handling skipped", "Ready: " + GetStageDone(iStage_Ready) + "; started: " + GetStageDone(iStage_Started))
 	endif
+EndFunction
+
+Function RememberDefenderWorkshopNPCFactionForCollection(RefCollectionAlias aCollection)
+	if( ! aCollection)
+		return
+	endif
+	
+	int i = 0
+	while(i < aCollection.GetCount())
+		RememberDefenderWorkshopNPCFaction(aCollection.GetAt(i) as Actor)
+		i += 1
+	endWhile
+EndFunction
+
+Function RememberDefenderWorkshopNPCFaction(Actor akActorRef)
+	if(akActorRef && akActorRef.IsInFaction(WorkshopNPCFaction))
+		akActorRef.AddToFaction(WSFW_WasInWorkshopNPCFaction)
+	endif
+EndFunction
+
+Function RestoreDefenderWorkshopNPCFaction(Actor akActorRef)
+	if(akActorRef && akActorRef.IsInFaction(WSFW_WasInWorkshopNPCFaction))
+		akActorRef.AddToFaction(WorkshopNPCFaction)
+		akActorRef.RemoveFromFaction(WSFW_WasInWorkshopNPCFaction)
+	endif
+EndFunction
+
+Function RestoreDefenderWorkshopNPCFactionForCollection(RefCollectionAlias aCollection)
+	if( ! aCollection)
+		return
+	endif
+	
+	int i = 0
+	while(i < aCollection.GetCount())
+		RestoreDefenderWorkshopNPCFaction(aCollection.GetAt(i) as Actor)
+		i += 1
+	endWhile
 EndFunction
 
 Function TryToAutoResolveAssault()
@@ -2068,30 +2114,46 @@ EndFunction
 
 Function ClearAssaultAliases()
 	; Make sure nothing from this assault remains persistent if the quest reset fails to clear an alias
-	KillToComplete.RemoveAll()
-	SubdueToComplete.RemoveAll()
-	PlayerAllies.RemoveAll()
-	PlayerEnemies.RemoveAll()
-	StartingAttackers.RemoveAll()
-	StartingDefenders.RemoveAll()
-	ReinforcementAttackers.RemoveAll()
-	ReinforcementDefenders.RemoveAll()
-	Defenders.RemoveAll()
-	Attackers.RemoveAll()
-	SpawnedAttackersAlias.RemoveAll()
-	SpawnedDefendersAlias.RemoveAll()
-	AttackerFactionAlias.RemoveAll()
-	DefenderFactionAlias.RemoveAll()
-	Settlers.RemoveAll()
-	Synths.RemoveAll()
-	NonSpeakingSettlers.RemoveAll()
-	Robots.RemoveAll()
-	Children.RemoveAll()
+	; The automated assault quests don't have every alias, so skip the ones that aren't filled
+	ClearCollectionAlias(KillToComplete)
+	ClearCollectionAlias(SubdueToComplete)
+	ClearCollectionAlias(PlayerAllies)
+	ClearCollectionAlias(PlayerEnemies)
+	ClearCollectionAlias(Defenders)
+	RestoreDefenderWorkshopNPCFactionForCollection(StartingDefenders)
+	RestoreDefenderWorkshopNPCFactionForCollection(ReinforcementDefenders)
+	RestoreDefenderWorkshopNPCFactionForCollection(DefenderFactionAlias)
+	ClearCollectionAlias(StartingAttackers)
+	ClearCollectionAlias(StartingDefenders)
+	ClearCollectionAlias(ReinforcementAttackers)
+	ClearCollectionAlias(ReinforcementDefenders)
+	ClearCollectionAlias(Attackers)
+	ClearCollectionAlias(SpawnedAttackersAlias)
+	ClearCollectionAlias(SpawnedDefendersAlias)
+	ClearCollectionAlias(AttackerFactionAlias)
+	ClearCollectionAlias(DefenderFactionAlias)
+	ClearCollectionAlias(Settlers)
+	ClearCollectionAlias(Synths)
+	ClearCollectionAlias(NonSpeakingSettlers)
+	ClearCollectionAlias(Robots)
+	ClearCollectionAlias(Children)
 
-	SettlementLeader.Clear()
-	VerbAlias.Clear()
-	MapMarkerAlias.Clear()
-	CenterMarkerAlias.Clear()
+	ClearRefAlias(SettlementLeader)
+	ClearRefAlias(VerbAlias)
+	ClearRefAlias(MapMarkerAlias)
+	ClearRefAlias(CenterMarkerAlias)
+EndFunction
+
+Function ClearCollectionAlias(RefCollectionAlias aCollection)
+	if(aCollection)
+		aCollection.RemoveAll()
+	endif
+EndFunction
+
+Function ClearRefAlias(ReferenceAlias aAlias)
+	if(aAlias)
+		aAlias.Clear()
+	endif
 EndFunction
 
 
